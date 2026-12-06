@@ -1,0 +1,6 @@
+# The root Dockerfile exists only for the Anthropic OSS Scanner offline audit.
+# Without this exclusion Vercel auto-detects it (no framework in this repo)
+# and deploys it as a 2048 MB container function at /container, which bot
+# bursts cold-start and bill as Function Duration (alert Dec 6, 2026).
+# The file stays in GitHub for the scanner; Vercel never receives it.
+Dockerfile

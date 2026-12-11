@@ -240,7 +240,6 @@
   </footer>
 </div>
 
-<script src="/demo/provisioning.js"></script>
 <script>
 "use strict";
 /* =====================================================================
@@ -258,7 +257,8 @@
    clinic day on a single timeline; the later steps tour each surface
    on its own. All data is the bundled synthetic case below. No
    backend, no database, no network calls except demo activity
-   reporting. Session-gated by the Demo Portal.
+   reporting and server-side session validation. Session-gated by
+   the Demo Portal (same server-side registry fix as MEDEXEC M-1).
    ===================================================================== */
 
 /* ---- Storage: localStorage in the browser, in-memory under test ---- */
@@ -283,38 +283,58 @@ const DemoStore = (() => {
 })();
 
 const SESSION_KEY = "curavia_demo_session";
-const ACTIVATIONS_KEY = "curavia_demo_activations";
 
 function normalizeEmail(email) { return String(email || "").trim().toLowerCase(); }
 
-function demoSession() { return DemoStore.get(SESSION_KEY); }
-function demoSignOut() { demoActivity("logout"); DemoStore.remove(SESSION_KEY); }
+/* Activity monitoring (DrMorgan's order, 2026-11-05): step changes
+   and key actions are reported to /api/demo-notify as step_view /
+   action / logout events with the signed-in demo identity from the
+   portal session. The endpoint emails nothing for these — it
+   forwards them to the IEC Office activity feed. Fire-and-forget;
+   monitoring never blocks the demo. No passwords or tokens, ever.
+   The identity below is set ONLY by a successful /api/demo-session
+   validation on load (same server-side registry fix as MEDEXEC M-1):
+   the stored value is a signed session token, not an identity
+   object, so it is never parsed here and never trusted without the
+   server. */
+let demoIdentity = null;
 
-/* A status flip (paused/revoked) ends an existing session, exactly as
-   at the portal: control is administrative, in provisioning.js. */
-function sessionAllowed(session) {
-  if (!session || !session.email) return false;
-  const list = typeof DEMO_PROVISIONED_ACCOUNTS !== "undefined" ? DEMO_PROVISIONED_ACCOUNTS : [];
-  const p = list.find(a => normalizeEmail(a.email) === normalizeEmail(session.email));
-  if (!p) return false;
-  const s = String(p.status || "invited").toLowerCase();
-  if (s === "paused" || s === "revoked") return false;
-  return true;
+async function validateDemoSession(fetchImpl) {
+  const f = fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+  try {
+    if (typeof localStorage === "undefined" || !f) return null;
+    const stored = localStorage.getItem(SESSION_KEY);
+    if (!stored) return null;
+    /* The portal stores the token with JSON.stringify (DemoStore), so
+       the stored value carries surrounding quotes; a raw token has
+       none. Parse tolerantly — a quoted Bearer token fails server
+       validation and locks every signed-in user out of the app. */
+    let token = stored;
+    try { const parsed = JSON.parse(stored); if (typeof parsed === "string" && parsed) token = parsed; } catch (e) { /* stored raw */ }
+    if (!token) return null;
+    const r = await f("/api/demo-session", { headers: { Authorization: "Bearer " + token } });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data || !data.ok || !data.account) return null;
+    demoIdentity = { name: data.account.name || "", email: data.account.email };
+    return demoIdentity;
+  } catch (e) { return null; }
 }
 
-/* Activity monitoring (DrMorgan's order, 2026-11-05): every
-   walkthrough step view and every key demo action is reported to
-   /api/demo-notify, which forwards it to the IEC Office central
-   ingest. Fire-and-forget — monitoring never breaks the demo. */
+function demoSession() { return demoIdentity; }
+function demoSignOut() {
+  demoActivity("logout");
+  DemoStore.remove(SESSION_KEY);
+  demoIdentity = null;
+}
+
 function demoActivity(event, detail) {
   try {
-    const s = demoSession();
-    if (!s || !s.email) return;
-    if (typeof fetch !== "function") return;
+    if (typeof fetch !== "function" || !demoIdentity || !demoIdentity.email) return;
+    const who = demoIdentity;
     fetch("/api/demo-notify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ event, email: s.email, detail: detail || "" }),
+      body: JSON.stringify({ event, name: who.name || "", email: who.email, detail: detail || "" }),
       keepalive: true
     }).catch(() => {});
   } catch (e) { /* monitoring never breaks the demo */ }
@@ -703,7 +723,7 @@ function renderStep(i) { return STEPS[i].render(); }
 
 /* Exposed for the node smoke test; harmless in the browser. */
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { CASE, STEPS, JUMPS, renderStep, flowHTML, FLOW_BEATS, FLOW_PANE_LABELS, FLOW_ZOOM_STEPS, flowDefaultView, flowZoomStep, flowEffectiveZoom, suiteHomeHTML, scheduleHTML, patientsHTML, intakeHTML, scribeHTML, billingHTML, patientHTML, auditHTML, sessionAllowed, demoSession, demoSignOut, DemoStore, demoActivity, demoState };
+  module.exports = { CASE, STEPS, JUMPS, renderStep, flowHTML, FLOW_BEATS, FLOW_PANE_LABELS, FLOW_ZOOM_STEPS, flowDefaultView, flowZoomStep, flowEffectiveZoom, suiteHomeHTML, scheduleHTML, patientsHTML, intakeHTML, scribeHTML, billingHTML, patientHTML, auditHTML, validateDemoSession, demoSession, demoSignOut, DemoStore, demoActivity, demoState };
 }
 </script>
 
@@ -830,16 +850,20 @@ if (typeof document !== "undefined") {
     window.location.href = "/demo";
   });
 
-  /* Session gate: the app opens only for a live portal session. */
-  const session = demoSession();
-  if (!sessionAllowed(session)) {
-    showLock();
-  } else {
-    $("lock-screen").hidden = true;
-    $("demo-shell").hidden = false;
-    $("top-user").textContent = session.name + " · demo access";
-    render();
-  }
+  /* Session gate — the stored token is validated server-side
+     (/api/demo-session, which also re-checks the registry status); a
+     token the server no longer honours shows the lock, exactly like
+     no token at all. */
+  validateDemoSession().then(identity => {
+    if (!identity) {
+      showLock();
+    } else {
+      $("lock-screen").hidden = true;
+      $("demo-shell").hidden = false;
+      $("top-user").textContent = identity.name + " · demo access";
+      render();
+    }
+  });
 }
 </script>
 </body>

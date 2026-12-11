@@ -160,19 +160,19 @@
   </div>
 </footer>
 
-<script src="/demo/provisioning.js"></script>
 <script>
 "use strict";
 /* =====================================================================
-   CURAVIA Demo Portal — activation page.
-   The one door in: IEC provisions the account (/demo/provisioning.js),
-   the signer arrives from the activation email with a one-time token,
-   and sets their OWN password here. The token dies on use — the
-   activation is recorded in the shared local store the portal reads,
-   so a used link can never set a password again. Links do not expire;
-   access is controlled administratively by the provisioned status
-   (invited / active / paused / revoked) in provisioning.js.
-   Static-stack simulation, same store as the portal (origin-scoped).
+   CURAVIA Demo Portal — activation page (v2, server-side — same fix as MEDEXEC M-1).
+   The one door in: CURAVIA provisions the account, the signer
+   arrives from the activation email with a one-time token, and sets
+   their OWN password here. The token dies on use — the activation is
+   recorded in the server-side registry, so a used link can never set
+   a password again. Links do not expire; access is controlled
+   administratively by the provisioned status (invited / active /
+   paused / revoked) in the registry. The token and the password
+   never touch this page's storage: the server checks the token,
+   stores only the password hash, and returns a signed session token.
    ===================================================================== */
 
 /* ---- Storage: localStorage in the browser, in-memory under test ---- */
@@ -196,113 +196,89 @@ const DemoStore = (() => {
   };
 })();
 
-const ACCOUNTS_KEY = "curavia_demo_accounts";
 const SESSION_KEY = "curavia_demo_session";
-const ACTIVATIONS_KEY = "curavia_demo_activations";
-
-/* Same seed as the portal, so the shared account store merges cleanly. */
-const DEMO_SEED_ACCOUNTS = [
-  { name: "Demo Reviewer", email: "demo@curavia.example", password: "CuraviaDemo#2026" }
-];
 
 function normalizeEmail(email) { return String(email || "").trim().toLowerCase(); }
 
-function loadAccounts() {
-  const stored = DemoStore.get(ACCOUNTS_KEY);
-  const accounts = Array.isArray(stored) ? stored.slice() : [];
-  for (const seed of DEMO_SEED_ACCOUNTS) {
-    if (!accounts.some(a => normalizeEmail(a.email) === normalizeEmail(seed.email))) {
-      accounts.push({ name: seed.name, email: normalizeEmail(seed.email), password: seed.password, seed: true });
-    }
-  }
-  return accounts;
-}
-
-function saveAccounts(accounts) { DemoStore.set(ACCOUNTS_KEY, accounts); }
-
-function findAccount(email) {
-  const e = normalizeEmail(email);
-  return loadAccounts().find(a => normalizeEmail(a.email) === e) || null;
-}
-
-function loadActivations() {
-  const stored = DemoStore.get(ACTIVATIONS_KEY);
-  return stored && typeof stored === "object" ? stored : {};
-}
-
-function saveActivations(acts) { DemoStore.set(ACTIVATIONS_KEY, acts); }
-
-function provisionedList() {
-  return typeof DEMO_PROVISIONED_ACCOUNTS !== "undefined" ? DEMO_PROVISIONED_ACCOUNTS : [];
-}
-
-function findProvisionByToken(token) {
-  const t = String(token || "");
-  if (!t) return null;
-  return provisionedList().find(a => a.token && a.token === t) || null;
-}
-
-/* Activity monitoring (DrMorgan's order, 2026-11-05): a successful
-   activation is reported to /api/demo-notify as "activated" — the
-   endpoint emails DrMorgan and forwards the event to the IEC Office
-   central ingest. Attempts on paused/revoked links are reported as
-   paused_attempt / revoked_attempt. Fire-and-forget — a monitoring
-   failure must never block or break the activation. */
-const DEMO_SEED_EMAIL = "demo@curavia.example";
-function demoActivity(event, detail, email) {
+/* Activity monitoring (DrMorgan's orders, 2026-11-04 + 2026-11-05):
+   activation outcomes are reported to the server endpoint
+   (/api/demo-notify) — the successful activation, and failed or
+   blocked attempts (paused / revoked / already-used / invalid
+   password entries) with their reason. The endpoint emails DrMorgan
+   only on a successful activation and forwards every event to the
+   IEC Office activity feed. Fire-and-forget — monitoring must never
+   block or break the activation. The seed account can never be
+   activated (it has no token). Passwords and the activation token
+   are never included in any event. */
+function notifyDemoAccess(event, who, detail) {
   try {
-    const who = normalizeEmail(email || "");
-    if (!who) return;
+    const email = normalizeEmail(who && who.email);
+    if (!email) return;
     if (typeof fetch !== "function") return;
     fetch("/api/demo-notify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ event, email: who, detail: detail || "" }),
+      body: JSON.stringify({ event, name: (who && who.name) || "", email, detail: detail || "" }),
       keepalive: true
     }).catch(() => {});
   } catch (e) { /* monitoring never breaks the demo */ }
 }
 
 /* The gate every activation passes through, in order:
-   unknown → revoked → paused → already used → ready. */
-function activationState(token) {
-  const prov = findProvisionByToken(token);
-  if (!prov) return { state: "unknown" };
-  const s = String(prov.status || "invited").toLowerCase();
-  if (s === "revoked") return { state: "revoked", provision: prov };
-  if (s === "paused") return { state: "paused", provision: prov };
-  const existing = findAccount(prov.email);
-  if (loadActivations()[normalizeEmail(prov.email)] || (existing && !existing.seed) || s === "active") {
-    return { state: "used", provision: prov };
+   unknown → revoked → paused → already used → ready.
+   The server is the authority; the name/email come back only to a
+   caller holding a valid token. */
+async function activationState(token, fetchImpl) {
+  const f = fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+  if (!f || !token) return { state: "unknown" };
+  try {
+    const r = await f("/api/demo-activate?token=" + encodeURIComponent(String(token)));
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data || !data.ok) return { state: "unknown" };
+    const state = String(data.state || "unknown");
+    if (state === "ready" || state === "used" || state === "paused" || state === "revoked") {
+      return { state, provision: { name: data.name || "", email: data.email || "" } };
+    }
+    return { state: "unknown" };
+  } catch (e) {
+    return { state: "unknown" };
   }
-  return { state: "ready", provision: prov };
 }
 
-function demoActivate(token, password, confirm) {
-  const gate = activationState(token);
-  if (gate.state === "unknown") return { ok: false, error: "This activation link is not valid. Check the link in your email, or contact info@getcuravia.com." };
-  if (gate.state === "revoked") { demoActivity("revoked_attempt", "activation", gate.provision.email); return { ok: false, error: "This activation link has been revoked. Contact info@getcuravia.com." }; }
-  if (gate.state === "paused") { demoActivity("paused_attempt", "activation", gate.provision.email); return { ok: false, error: "Access for this account is currently paused. Contact info@getcuravia.com." }; }
-  if (gate.state === "used") return { ok: false, error: "This activation link has already been used. Sign in with the password you set." };
+async function demoActivate(token, password, confirm, fetchImpl) {
+  const f = fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+  if (!f) return { ok: false, error: "Activation is temporarily unavailable. Contact info@getcuravia.com." };
   if (String(password || "").length < 8) return { ok: false, error: "Password must be at least 8 characters." };
   if (password !== confirm) return { ok: false, error: "Passwords do not match." };
-  const prov = gate.provision;
-  const email = normalizeEmail(prov.email);
-  const accounts = loadAccounts().filter(a => normalizeEmail(a.email) !== email);
-  accounts.push({ name: prov.name || email, email, password: String(password) });
-  saveAccounts(accounts);
-  const acts = loadActivations();
-  acts[email] = { activatedAt: new Date().toISOString(), via: "activation-link" };
-  saveActivations(acts);
-  const session = { name: prov.name || email, email };
-  DemoStore.set(SESSION_KEY, session);
-  demoActivity("activated", "", session.email);
-  return { ok: true, account: { name: session.name, email } };
+  let r, data;
+  try {
+    r = await f("/api/demo-activate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: String(token || ""), password: String(password) })
+    });
+    data = await r.json().catch(() => ({}));
+  } catch (e) {
+    return { ok: false, error: "Activation is temporarily unavailable. Contact info@getcuravia.com." };
+  }
+  if (!r.ok || !data || !data.ok) {
+    const code = (data && data.error) || "invalid_token";
+    const who = data && data.account ? { email: data.account.email, name: data.account.name || "" } : null;
+    if (code === "revoked") { if (who) notifyDemoAccess("revoked_attempt", who); return { ok: false, error: "This activation link has been revoked. Contact info@getcuravia.com." }; }
+    if (code === "paused") { if (who) notifyDemoAccess("paused_attempt", who); return { ok: false, error: "Access for this account is currently paused. Contact info@getcuravia.com." }; }
+    if (code === "already_used") { if (who) notifyDemoAccess("login_failed", who, "activation link already used"); return { ok: false, error: "This activation link has already been used. Sign in with the password you set." }; }
+    if (code === "password_too_short") { return { ok: false, error: "Password must be at least 8 characters." }; }
+    return { ok: false, error: "This activation link is not valid. Check the link in your email, or contact info@getcuravia.com." };
+  }
+  const session = { name: data.account.name || "", email: normalizeEmail(data.account.email) };
+  DemoStore.set(SESSION_KEY, data.session);
+  notifyDemoAccess("activated", session);
+  return { ok: true, account: { name: session.name, email: session.email } };
 }
 
 /* Exposed for the node smoke test; harmless in the browser. */
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { DemoStore, findProvisionByToken, activationState, demoActivate, findAccount, demoActivity };
+  module.exports = { DemoStore, normalizeEmail, activationState, demoActivate, notifyDemoAccess };
 }
 </script>
 
@@ -312,7 +288,6 @@ if (typeof module !== "undefined" && module.exports) {
 if (typeof document !== "undefined") {
   const $ = id => document.getElementById(id);
   const token = new URLSearchParams(window.location.search).get("token") || "";
-  const gate = activationState(token);
 
   function showMsg(text, ok) {
     $("act-msg").innerHTML = text
@@ -321,22 +296,30 @@ if (typeof document !== "undefined") {
     if (text) $("act-msg").firstChild.textContent = text;
   }
 
+  /* The gate is a server round-trip: the page never sees the token
+     list. Until it answers, neither state is shown. */
+  activationState(token).then(gate => {
   if (gate.state === "ready") {
     $("act-ready").hidden = false;
     $("act-name").textContent = gate.provision.name || "";
     $("act-email").textContent = gate.provision.email;
-    $("activate-form").addEventListener("submit", e => {
+    $("activate-form").addEventListener("submit", async e => {
       e.preventDefault();
       showMsg("");
-      const r = demoActivate(token, $("ac-password").value, $("ac-confirm").value);
+      const r = await demoActivate(token, $("ac-password").value, $("ac-confirm").value);
       if (!r.ok) { showMsg(r.error, false); return; }
       $("act-ready").hidden = true;
       $("act-done").hidden = false;
       showMsg("Your demo account is active — welcome, " + r.account.name + ".", true);
     });
   } else {
-    if (gate.state === "paused" && gate.provision) demoActivity("paused_attempt", "activation", gate.provision.email);
-    if (gate.state === "revoked" && gate.provision) demoActivity("revoked_attempt", "activation", gate.provision.email);
+    /* Opening a blocked link is itself a monitored attempt. */
+    if (gate.provision) {
+      const who = { email: gate.provision.email, name: gate.provision.name || "" };
+      if (gate.state === "paused") notifyDemoAccess("paused_attempt", who, "activation link opened");
+      else if (gate.state === "revoked") notifyDemoAccess("revoked_attempt", who, "activation link opened");
+      else if (gate.state === "used") notifyDemoAccess("login_failed", who, "activation link already used");
+    }
     const texts = {
       unknown: "This activation link is not valid. Check the link in your email, or contact info@getcuravia.com and we will reissue it.",
       used: "This activation link has already been used — your account is active. Sign in from the Demo Portal with the password you set.",
@@ -346,6 +329,7 @@ if (typeof document !== "undefined") {
     $("act-blocked").hidden = false;
     $("act-blocked-text").textContent = texts[gate.state] || texts.unknown;
   }
+  });
 }
 </script>
 </body>

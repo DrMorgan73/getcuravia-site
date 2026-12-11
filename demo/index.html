@@ -202,25 +202,24 @@
 
 <div class="toast" id="toast" role="status"></div>
 
-<script src="/demo/provisioning.js"></script>
 <script>
 "use strict";
 /* =====================================================================
-   CURAVIA Demo Portal — gate (v2, provisioned-access model)
-   Static property: the gate is a client-side simulation. There is NO
-   public self-signup and passwords are never sent by email: IEC
-   provisions each account (provisioning.js — DEMO_PROVISIONED_ACCOUNTS,
-   the allowlist underneath), the signer receives a one-time activation
-   link and sets their own password at demo/activate/. Every account
-   carries a status we control — invited / active / paused / revoked —
-   enforced here at login. Real per-user auth is the named next step.
+   CURAVIA Demo Portal — gate (v3, server-side auth — same fix as MEDEXEC M-1).
+   The gate is enforced by the server: /api/demo-login checks the
+   password hash in the server-side registry, /api/demo-session
+   re-validates the session (and the registry status) on every load,
+   and /api/demo-handoff verifies Suite handoff tokens server-side.
+   There is NO public self-signup and passwords are never sent by
+   email: CURAVIA provisions each account, the signer receives a
+   one-time activation link and sets their own password at
+   demo/activate/. Every account carries a status we control —
+   invited / active / paused / revoked — enforced by the server at
+   login and at every session validation. No allowlist, no token,
+   and no password ever reaches this page: the only thing stored
+   here is the signed session token (localStorage), which the
+   server can revoke by status at any validation.
    ===================================================================== */
-
-/* ---- Seed account so the portal can be reviewed end to end.
-        The seed email is on the allowlist above. ---- */
-const DEMO_SEED_ACCOUNTS = [
-  { name: "Demo Reviewer", email: "demo@curavia.example", password: "CuraviaDemo#2026" }
-];
 
 /* ---- Storage: localStorage in the browser, in-memory under test ---- */
 const DemoStore = (() => {
@@ -243,108 +242,124 @@ const DemoStore = (() => {
   };
 })();
 
-const ACCOUNTS_KEY = "curavia_demo_accounts";
 const SESSION_KEY = "curavia_demo_session";
-const ACTIVATIONS_KEY = "curavia_demo_activations";
 
 function normalizeEmail(email) { return String(email || "").trim().toLowerCase(); }
 
-/* The provisioning list (provisioning.js) is the allowlist underneath:
-   only emails IEC has provisioned can ever activate or sign in. */
-function findProvisioned(email) {
-  const e = normalizeEmail(email);
-  const list = typeof DEMO_PROVISIONED_ACCOUNTS !== "undefined" ? DEMO_PROVISIONED_ACCOUNTS : [];
-  return list.find(a => normalizeEmail(a.email) === e) || null;
+/* The validated session identity, in memory only. It is set ONLY by a
+   successful server round-trip (/api/demo-login, /api/demo-handoff,
+   or /api/demo-session validation) — never by trusting anything
+   stored in the browser. The stored value is the signed session
+   token string; the identity beside it is re-validated server-side
+   on every page load (restoreDemoSession), so a paused/revoked
+   account loses access at its next load. */
+let currentSession = null;
+
+function storedSessionToken() {
+  const v = DemoStore.get(SESSION_KEY);
+  return typeof v === "string" && v ? v : null;
 }
 
-function loadActivations() {
-  const stored = DemoStore.get(ACTIVATIONS_KEY);
-  return stored && typeof stored === "object" ? stored : {};
+function setSessionToken(token, identity) {
+  if (token) DemoStore.set(SESSION_KEY, token);
+  currentSession = identity || null;
 }
 
-/* Effective status: the config status wins for paused/revoked (flipped
-   by us + redeploy); a completed activation turns invited → active. */
-function effectiveStatus(email) {
-  const p = findProvisioned(email);
-  if (!p) return null;
-  const s = String(p.status || "invited").toLowerCase();
-  if (s === "revoked") return "revoked";
-  if (s === "paused") return "paused";
-  if (s === "active") return "active";
-  return loadActivations()[normalizeEmail(email)] ? "active" : "invited";
+function clearSessionToken() {
+  DemoStore.remove(SESSION_KEY);
+  currentSession = null;
 }
 
-function loadAccounts() {
-  const stored = DemoStore.get(ACCOUNTS_KEY);
-  const accounts = Array.isArray(stored) ? stored.slice() : [];
-  for (const seed of DEMO_SEED_ACCOUNTS) {
-    if (!accounts.some(a => normalizeEmail(a.email) === normalizeEmail(seed.email))) {
-      accounts.push({ name: seed.name, email: normalizeEmail(seed.email), password: seed.password, seed: true });
-    }
-  }
-  return accounts;
-}
-
-function saveAccounts(accounts) { DemoStore.set(ACCOUNTS_KEY, accounts); }
-
-function findAccount(email) {
-  const e = normalizeEmail(email);
-  return loadAccounts().find(a => normalizeEmail(a.email) === e) || null;
-}
-
-/* Activity monitoring (DrMorgan's order, 2026-11-05): demo user
-   activity is reported to /api/demo-notify, which emails DrMorgan on
-   a successful login/activation and forwards EVERY event to the IEC
-   Office central ingest. Fire-and-forget — a monitoring failure must
-   never block or break the sign-in. Unlike the earlier portals, the
-   seed account is NOT suppressed here: the endpoint logs seed events
-   centrally (flagged seed) while keeping the email silent for seed. */
-const DEMO_SEED_EMAIL = "demo@curavia.example";
-function demoActivity(event, detail, email) {
+/* Validate the stored token with the server and refresh the identity.
+   Returns the identity, or null (token cleared) when it does not
+   validate. Call on page load before showing signed-in UI. */
+async function restoreDemoSession(fetchImpl) {
+  const f = fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+  const token = storedSessionToken();
+  if (!token || !f) { currentSession = null; return null; }
   try {
-    const who = normalizeEmail(email || (demoSession() && demoSession().email) || "");
-    if (!who) return;
+    const r = await f("/api/demo-session", { headers: { Authorization: "Bearer " + token } });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data || !data.ok || !data.account) { clearSessionToken(); return null; }
+    currentSession = { name: data.account.name || "", email: normalizeEmail(data.account.email) };
+    return currentSession;
+  } catch (e) { clearSessionToken(); return null; }
+}
+
+/* Activity monitoring (DrMorgan's orders, 2026-11-04 + 2026-11-05):
+   EVERY access event is reported to the server endpoint
+   (/api/demo-notify) — successful logins, failed attempts with their
+   reason, paused/revoked attempts, sign-outs. The endpoint emails
+   DrMorgan only on a successful login/activation (the seed account
+   never emails) and forwards every event to the IEC Office activity
+   feed, flagging the seed there. Fire-and-forget — a monitoring
+   failure must never block or break the sign-in. Passwords and
+   tokens are never included in any event. */
+function notifyDemoAccess(event, who, detail) {
+  try {
+    const email = normalizeEmail(who && who.email);
+    if (!email) return;
     if (typeof fetch !== "function") return;
     fetch("/api/demo-notify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ event, email: who, detail: detail || "" }),
+      body: JSON.stringify({ event, name: (who && who.name) || "", email, detail: detail || "" }),
       keepalive: true
     }).catch(() => {});
   } catch (e) { /* monitoring never breaks the demo */ }
 }
 
-/* Login: provisioned accounts only, status-gated. There is no signup —
-   accounts come from IEC provisioning + the one-time activation link
-   (demo/activate/), which is where the password gets set. Every
-   outcome is reported to the activity endpoint: a success as "login",
-   a failure as "login_failed" with the reason, and attempts on
-   paused/revoked accounts as their own events. */
-function demoLogin(email, password) {
+/* Login: provisioned accounts only, status-gated — by the SERVER.
+   There is no signup — accounts come from CURAVIA provisioning +
+   the one-time activation link (demo/activate/), which is where the
+   password gets set. The password is sent once over this request
+   and never stored here; the server answers with a signed session
+   token. Error strings come from the server's error codes so the
+   page never reveals whether the email exists. */
+const LOGIN_ERRORS = {
+  invalid_credentials: "Incorrect email or password for this demo account.",
+  not_activated: "This demo account has been created but not activated yet. Use the activation link in your email to set your password first.",
+  paused: "Access for this account is paused. Your account is preserved — contact info@getcuravia.com.",
+  revoked: "Access for this account has been revoked. Contact info@getcuravia.com.",
+  not_configured: "Demo sign-in is temporarily unavailable. Contact info@getcuravia.com.",
+  registry_unavailable: "Demo sign-in is temporarily unavailable. Contact info@getcuravia.com."
+};
+
+async function demoLogin(email, password, fetchImpl) {
   email = normalizeEmail(email);
-  const status = effectiveStatus(email);
-  const account = findAccount(email);
-  if (!account) {
-    if (status === "invited") { demoActivity("login_failed", "not_activated", email); return { ok: false, error: "This demo account has been created but not activated yet. Use the activation link in your email to set your password first." }; }
-    if (status === "paused") { demoActivity("paused_attempt", "login", email); return { ok: false, error: "Access for this account is paused. Your account is preserved — contact info@getcuravia.com." }; }
-    if (status === "revoked") { demoActivity("revoked_attempt", "login", email); return { ok: false, error: "Access for this account has been revoked. Contact info@getcuravia.com." }; }
-    demoActivity("login_failed", "no_account", email);
-    return { ok: false, error: "No demo account exists for this email. Demo accounts are created by IEC for NDA signers — there is no public signup." };
+  const f = fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+  const who = { email, name: "" };
+  if (!f) return { ok: false, error: LOGIN_ERRORS.not_configured };
+  let r, data;
+  try {
+    r = await f("/api/demo-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password: String(password || "") })
+    });
+    data = await r.json().catch(() => ({}));
+  } catch (e) {
+    return { ok: false, error: LOGIN_ERRORS.registry_unavailable };
   }
-  if (status === "paused") { demoActivity("paused_attempt", "login", email); return { ok: false, error: "Access for this account is paused. Your account is preserved — contact info@getcuravia.com." }; }
-  if (status === "revoked") { demoActivity("revoked_attempt", "login", email); return { ok: false, error: "Access for this account has been revoked. Contact info@getcuravia.com." }; }
-  if (account.password !== String(password || "")) { demoActivity("login_failed", "bad_password", email); return { ok: false, error: "Incorrect password for this demo account." }; }
-  const session = { name: account.name, email: normalizeEmail(account.email) };
-  DemoStore.set(SESSION_KEY, session);
-  demoActivity("login", "", session.email);
+  if (!r.ok || !data || !data.ok) {
+    const code = (data && data.error) || "invalid_credentials";
+    if (code === "not_activated") notifyDemoAccess("login_failed", who, "not activated");
+    else if (code === "paused") notifyDemoAccess("paused_attempt", who);
+    else if (code === "revoked") notifyDemoAccess("revoked_attempt", who);
+    else notifyDemoAccess("login_failed", who, "wrong password");
+    return { ok: false, error: LOGIN_ERRORS[code] || LOGIN_ERRORS.invalid_credentials };
+  }
+  const session = { name: data.account.name || "", email: normalizeEmail(data.account.email) };
+  setSessionToken(data.session, session);
+  notifyDemoAccess("login", session);
   return { ok: true, session };
 }
 
-function demoSession() { return DemoStore.get(SESSION_KEY); }
+function demoSession() { return currentSession; }
 function demoSignOut() {
-  const s = demoSession();
-  if (s && s.email) demoActivity("logout", "", s.email);
-  DemoStore.remove(SESSION_KEY);
+  const s = currentSession;
+  if (s && s.email) notifyDemoAccess("logout", s);
+  clearSessionToken();
 }
 
 /* =====================================================================
@@ -353,68 +368,38 @@ function demoSignOut() {
    demos.html) with a valid handoff token takes DrMorgan straight
    into the demo — no landing page, no sign-in screen. The launcher's
    /api/demo-handoff endpoint mints a short-lived ECDSA-signed token
-   for his account only, after verifying his Desk session. This portal
-   verifies the signature against the public key below (the private
-   key lives only in the Suite's Vercel env), checks the audience,
-   the expiry, and that his account is provisioned here and not
-   paused/revoked, then establishes his demo session. Any other
-   arrival — no token, an invalid or expired token, another user —
-   follows the normal gate exactly as before.
+   for his account only, after verifying his Desk session. The token
+   is verified SERVER-side (/api/demo-handoff) against the registry
+   here — the page never decides access itself. Any other arrival —
+   no token, an invalid or expired token, another user — follows the
+   normal gate exactly as before.
    ===================================================================== */
-const HANDOFF_OWNER_EMAIL = "drmohdmorgan@gmail.com";
-const HANDOFF_AUD = "curavia";
-const HANDOFF_PUBLIC_KEY_JWK = {"kty":"EC","crv":"P-256","x":"NsEwoj6wseX2DFfwFj2tI2U3Rir5IZ08OCacWmxIhmM","y":"zp9ZJjWOfB0rVZaeMDaqSR5qm_MDqu2tJK-nPhW7Krg"};
-
-function b64urlToBytes(s) {
-  const b64 = String(s).replace(/-/g, "+").replace(/_/g, "/");
-  const pad = b64.length % 4 ? "=".repeat(4 - (b64.length % 4)) : "";
-  const bin = atob(b64 + pad);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-async function verifyHandoffToken(token) {
-  try {
-    const parts = String(token || "").split(".");
-    if (parts.length !== 3 || parts[0] !== "v1") return null;
-    if (typeof crypto === "undefined" || !crypto.subtle) return null;
-    const key = await crypto.subtle.importKey("jwk", HANDOFF_PUBLIC_KEY_JWK, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-    const signed = new TextEncoder().encode(parts[0] + "." + parts[1]);
-    const okSig = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64urlToBytes(parts[2]), signed);
-    if (!okSig) return null;
-    const payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[1])));
-    const now = Math.floor(Date.now() / 1000);
-    if (!payload || payload.v !== 1) return null;
-    if (payload.aud !== HANDOFF_AUD) return null;
-    if (normalizeEmail(payload.email) !== HANDOFF_OWNER_EMAIL) return null;
-    if (typeof payload.exp !== "number" || payload.exp < now) return null;
-    if (typeof payload.iat !== "number" || payload.iat > now + 60) return null;
-    return payload;
-  } catch (e) { return null; }
-}
 
 /* On a valid handoff: establish the owner's demo session (his Suite
    sign-in is the identity proof) and report the access exactly like a
    login. Returns true when a session was established. Paused/revoked
    still block — administrative control wins over the handoff. */
-async function handleSuiteHandoff(token) {
-  const payload = await verifyHandoffToken(token);
-  if (!payload) return false;
-  const email = normalizeEmail(payload.email);
-  const provisioned = findProvisioned(email);
-  if (!provisioned) return false;
-  const status = effectiveStatus(email);
-  if (status === "paused" || status === "revoked") return false;
-  const session = { name: provisioned.name || "", email };
-  DemoStore.set(SESSION_KEY, session);
-  try { if (typeof demoActivity === "function") demoActivity("login", "suite_handoff", session.email); } catch (e) { /* monitoring never breaks the demo */ }
-  return true;
+async function handleSuiteHandoff(token, fetchImpl) {
+  const f = fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+  if (!f || !token) return false;
+  try {
+    const r = await f("/api/demo-handoff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: String(token) })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data || !data.ok || !data.account || !data.session) return false;
+    const session = { name: data.account.name || "", email: normalizeEmail(data.account.email) };
+    setSessionToken(data.session, session);
+    try { if (typeof notifyDemoAccess === "function") notifyDemoAccess("login", session, "suite handoff"); } catch (e) { /* monitoring never breaks the demo */ }
+    return true;
+  } catch (e) { return false; }
 }
 
 /* Exposed for the node smoke test; harmless in the browser. */
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { DEMO_SEED_ACCOUNTS, DemoStore, findProvisioned, effectiveStatus, loadActivations, demoLogin, demoSession, demoSignOut, findAccount, demoActivity , verifyHandoffToken, handleSuiteHandoff };
+  module.exports = { DemoStore, normalizeEmail, storedSessionToken, setSessionToken, clearSessionToken, restoreDemoSession, demoLogin, demoSession, demoSignOut, notifyDemoAccess, handleSuiteHandoff, LOGIN_ERRORS };
 }
 </script>
 
@@ -423,11 +408,11 @@ if (typeof module !== "undefined" && module.exports) {
 "use strict";
 /* ===== Demo app handoff =====
    The public site's job ends at this link: the signed-in demo user is
-   handed into the demo — the CURAVIA Suite and the patient app as
-   live HTML (demo/app/), fully self-contained, synthetic data only,
-   no database. ABSOLUTE path on purpose: the portal is served at
-   /demo (no trailing slash, via rewrite), where a relative "app/"
-   resolves to /app — a 404 (found in InSnap live review, 2026-11-04). */
+   handed into the demo — the CURAVIA Suite and the patient app as live HTML
+   (demo/app/), fully self-contained, synthetic data only, no database.
+   ABSOLUTE path on purpose: the portal is served at /demo (no trailing
+   slash, via rewrite), where a relative "app/" resolves to /app — a
+   404 (found in InSnap live review, 2026-11-04). */
 const DEMO_APP_URL = "/demo/app/";
 
 /* ===== IEC Suite handoff (2026-11-17) =====
@@ -459,12 +444,11 @@ if (typeof document !== "undefined") {
   }
 
   function refreshNav() {
-    let s = demoSession();
-    if (s) {
-      /* Status flips (paused/revoked) end an existing session here. */
-      const st = effectiveStatus(s.email);
-      if (st === "paused" || st === "revoked") { demoSignOut(); s = null; }
-    }
+    /* The session identity is set only by a successful server
+       round-trip; a paused/revoked account is rejected at the
+       restoreDemoSession() validation below, so there is no
+       client-side status check left to do here. */
+    const s = demoSession();
     const btn = $("nav-auth-btn");
     const user = $("nav-user");
     if (s) {
@@ -499,10 +483,10 @@ if (typeof document !== "undefined") {
     m.hidden = !text;
   }
 
-  $("login-form").addEventListener("submit", e => {
+  $("login-form").addEventListener("submit", async e => {
     e.preventDefault();
     formMsg("login-msg", "");
-    const r = demoLogin($("li-email").value, $("li-password").value);
+    const r = await demoLogin($("li-email").value, $("li-password").value);
     if (!r.ok) { formMsg("login-msg", r.error); return; }
     showView("home");
     showToast("Signed in — welcome back, " + r.session.name + ".");
@@ -524,6 +508,10 @@ if (typeof document !== "undefined") {
     });
   }
 
+  /* Restore any stored session with the server before showing
+     signed-in UI: a token the server no longer honours (paused,
+     revoked, expired, forged) signs the visitor out here. */
+  restoreDemoSession().then(() => refreshNav());
   refreshNav();
 }
 </script>

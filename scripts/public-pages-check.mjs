@@ -70,6 +70,11 @@ check("CCM R-9 hold", read("cura6.html").includes("R-9"));
 check("RPM R-10 hold", read("cura6.html").includes("R-10"));
 check("pricing gated signup+CNDA", /after signup and CNDA/.test(read("pricing.html")));
 check("EHR manual+interface honest", /Manual — live today/.test(read("how-it-works.html")) && /where connected/.test(read("how-it-works.html")));
+for (const page of PAGES) {
+  check(`${page} CURAVIA logo header`, read(page).includes('src="/assets/curavia-logo.png"'));
+  check(`${page} IEC small footer logo`, read(page).includes('src="/assets/iec-logo.png"'));
+}
+check("brand css original identity", /Newsreader/.test(read("site.css")) && /--hero:#073f47/.test(read("site.css")) && /--gold:#d6a93e/.test(read("site.css")));
 check("synthetic labeled", /synthetic/i.test(read("contact.html")) && /synthetic/i.test(read("signin.html")));
 
 console.log(`public-pages-check: ${pass} pass, ${fail} fail`);

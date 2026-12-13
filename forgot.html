@@ -2,9 +2,9 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forgot password — CURAVIA</title><meta name="description" content="Request a CURAVIA Suite password reset code from your super admin.">
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/site.css"></head>
+<link rel="icon" href="/assets/curavia-logo.png"><link rel="stylesheet" href="/site.css"></head>
 <body><header class="site-header"><div class="wrap">
-<a class="brand" href="/index.html">CURAVIA<span>Connected Clinic Suite</span></a>
+<a class="brand" href="/index.html" aria-label="CURAVIA — Connected Clinic Suite"><img src="/assets/curavia-logo.png" alt="CURAVIA"></a>
 <button class="nav-toggle" type="button" id="nav-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
 <nav class="site-nav" id="site-nav" aria-label="Main">
 <a href="/platform.html">Platform</a><a href="/cura6.html">CURA6</a>
@@ -24,7 +24,9 @@
 try{var r=await fetch("https://curavia-staff-api.vercel.app/v1/staff/auth/password/forgot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({staffId:document.getElementById("forgot-user").value.trim()})});
 m.textContent=r.status===429?"Too many reset requests. Please wait and try again.":"If the account exists, a code was created. Ask your super admin for it, then finish on the Suite sign-in screen.";}
 catch(err){m.textContent="Could not reach the API. Please try again.";}});</script></main><footer class="site-footer"><div class="wrap">
-<p><strong>CURAVIA</strong> · Coordinated Unified Recovery, Access, Visits, Intelligence &amp; Advocacy</p>
-<p>Developed by IEC, Inc. · <a href="/privacy.html">Privacy</a> · <a href="/portal.html">Portal</a> · <a href="mailto:info@getcuravia.com">info@getcuravia.com</a></p>
+<img class="footer-brand" src="/assets/curavia-logo.png" alt="CURAVIA">
+<div><p><strong>CURAVIA</strong> · Coordinated Unified Recovery, Access, Visits, Intelligence &amp; Advocacy</p>
+<p>Developed by IEC, Inc. · <a href="/privacy.html">Privacy</a> · <a href="/portal.html">Portal</a> · <a href="mailto:info@getcuravia.com">info@getcuravia.com</a></p></div>
+<span class="footer-iec">Developed by IEC, Inc.<img src="/assets/iec-logo.png" alt="IEC, Inc."></span>
 </div></footer>
 <script>document.getElementById("nav-toggle").addEventListener("click",function(){var n=document.getElementById("site-nav");var open=n.classList.toggle("open");this.setAttribute("aria-expanded",String(open));});</script></body></html>

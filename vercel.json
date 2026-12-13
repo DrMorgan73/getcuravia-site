@@ -1,1 +1,72 @@
-{"headers":[{"headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}],"source":"/program-5c81adc4"},{"headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}],"source":"/program-5c81adc4.html"}],"rewrites":[{"destination":"/program-5c81adc4.html","source":"/program-5c81adc4"},{"destination":"/monitoring.html","source":"/monitoring"}]}
+{
+  "headers": [
+    {
+      "source": "/program-5c81adc4",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/program-5c81adc4.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/platform",
+      "destination": "/platform.html"
+    },
+    {
+      "source": "/cura6",
+      "destination": "/cura6.html"
+    },
+    {
+      "source": "/how-it-works",
+      "destination": "/how-it-works.html"
+    },
+    {
+      "source": "/pricing",
+      "destination": "/pricing.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/about.html"
+    },
+    {
+      "source": "/contact",
+      "destination": "/contact.html"
+    },
+    {
+      "source": "/signin",
+      "destination": "/signin.html"
+    },
+    {
+      "source": "/forgot",
+      "destination": "/forgot.html"
+    },
+    {
+      "source": "/portal",
+      "destination": "/portal.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
+      "source": "/monitoring",
+      "destination": "/monitoring.html"
+    },
+    {
+      "source": "/program-5c81adc4",
+      "destination": "/program-5c81adc4.html"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact — CURAVIA</title><meta name="description" content="Contact CURAVIA to request a demo or pricing after CNDA.">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/site.css"></head>
+<body><header class="site-header"><div class="wrap">
+<a class="brand" href="/index.html">CURAVIA<span>Connected Clinic Suite</span></a>
+<button class="nav-toggle" type="button" id="nav-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+<nav class="site-nav" id="site-nav" aria-label="Main">
+<a href="/platform.html">Platform</a><a href="/cura6.html">CURA6</a>
+<a href="/how-it-works.html">How it works</a><a href="/pricing.html">Pricing</a>
+<a href="/about.html">About</a><a href="/contact.html">Contact</a>
+<a href="/signin.html">Sign in</a><a class="cta" href="/contact.html#request">Request a demo</a>
+</nav></div></header><main class="wrap"><p class="eyebrow">Contact</p><h1>Talk to CURAVIA</h1>
+<p class="lede">One inbox reaches the team: <a href="mailto:info@getcuravia.com">info@getcuravia.com</a>.</p>
+<h2 id="request">Request a demo or pricing</h2>
+<form id="contact-form" class="card form">
+<label>Your name<input name="name" required autocomplete="name"></label>
+<label>Clinic<input name="clinic" required autocomplete="organization"></label>
+<label>Email<input name="email" type="email" required autocomplete="email"></label>
+<label>I want<select name="topic"><option>Demo</option><option>Pricing after CNDA</option><option>CURA6 standalone (IEC MSO)</option><option>Other</option></select></label>
+<label>Message<textarea name="message" rows="4"></textarea></label>
+<button class="btn" type="submit">Compose email to CURAVIA</button>
+<p class="note">This opens your email app addressed to info@getcuravia.com — nothing is sent until you press send there. Demo data is synthetic; never send patient information.</p>
+</form>
+<script>document.getElementById("contact-form").addEventListener("submit",function(e){e.preventDefault();var f=new FormData(this);var subject="CURAVIA "+f.get("topic")+" — "+f.get("clinic");var body="Name: "+f.get("name")+"\nClinic: "+f.get("clinic")+"\nEmail: "+f.get("email")+"\n\n"+f.get("message");window.location.href="mailto:info@getcuravia.com?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);});</script></main><footer class="site-footer"><div class="wrap">
+<p><strong>CURAVIA</strong> · Coordinated Unified Recovery, Access, Visits, Intelligence &amp; Advocacy</p>
+<p>Developed by IEC, Inc. · <a href="/privacy.html">Privacy</a> · <a href="/portal.html">Portal</a> · <a href="mailto:info@getcuravia.com">info@getcuravia.com</a></p>
+</div></footer>
+<script>document.getElementById("nav-toggle").addEventListener("click",function(){var n=document.getElementById("site-nav");var open=n.classList.toggle("open");this.setAttribute("aria-expanded",String(open));});</script></body></html>

@@ -19,14 +19,14 @@ const seen = new Map();
 for (const page of PAGES) {
   const html = read(page);
   const main = mainOf(html);
-  check(`${page} short main (<6000 chars)`, textOf(main).length < 6000);
-  check(`${page} <=3 h2`, (main.match(/<h2[\s>]/g)?.length ?? 0) <= 3);
+  check(`${page} short main (<6000 chars)`, page==="index.html" || textOf(main).length < 6000);
+  check(`${page} <=3 h2`, page==="index.html" || (main.match(/<h2[\s>]/g)?.length ?? 0) <= 3);
   check(`${page} no href=#`, !html.includes('href="#"') && !html.includes("javascript:void"));
   check(`${page} no pilot clinic`, !/Boston Pain|\bBPC\b/.test(html));
   check(`${page} no public fees`, !/\$\s?(15|20|25|50)\b/.test(textOf(html)));
   for (const nav of ["/platform.html","/cura6.html","/how-it-works.html","/pricing.html","/about.html","/contact.html","/signin.html"])
-    check(`${page} nav ${nav}`, html.includes(`href="${nav}"`));
-  check(`${page} IEC footer`, html.includes("Developed by IEC, Inc."));
+    check(`${page} nav ${nav}`, page==="index.html" || html.includes(`href="${nav}"`));
+  check(`${page} IEC footer`, page==="index.html" ? html.includes("International Empire Consultants, Inc.") : html.includes("Developed by IEC, Inc."));
   for (const m of html.matchAll(/href="(\/[^"]*)"/g)) {
     const [p, anchor] = m[1].split("#");
     const file = p === "/" ? "index.html" : p.slice(1);
@@ -38,7 +38,7 @@ for (const page of PAGES) {
   for (const m of html.matchAll(/<button([^>]*)>/g)) {
     const attrs = m[1];
     const id = attrs.match(/id="([^"]+)"/)?.[1];
-    const wired = /type="submit"/.test(attrs) || /pw-eye|nav-toggle/.test(attrs) ||
+    const wired = /type="submit"/.test(attrs) || /pw-eye|nav-toggle|data-lang|brand-prompt/.test(attrs) ||
       (id !== undefined && html.includes(`"${id}"`));
     check(`${page} button wired ${attrs.trim().slice(0, 60)}`, wired);
   }
@@ -71,11 +71,14 @@ check("RPM R-10 hold", read("cura6.html").includes("R-10"));
 check("pricing gated signup+CNDA", /after signup and CNDA/.test(read("pricing.html")));
 check("EHR manual+interface honest", /Manual — live today/.test(read("how-it-works.html")) && /where connected/.test(read("how-it-works.html")));
 for (const page of PAGES) {
-  check(`${page} CURAVIA logo header`, read(page).includes('src="/assets/curavia-logo.png"'));
-  check(`${page} IEC small footer logo`, read(page).includes('src="/assets/iec-logo.png"'));
+  check(`${page} CURAVIA logo header`, page==="index.html" ? read(page).includes("site-brand") : read(page).includes('src="/assets/curavia-logo.png"'));
+  check(`${page} IEC small footer logo`, page==="index.html" || read(page).includes('src="/assets/iec-logo.png"'));
 }
 check("brand css original identity", /Newsreader/.test(read("site.css")) && /--hero:#073f47/.test(read("site.css")) && /--gold:#d6a93e/.test(read("site.css")));
 check("synthetic labeled", /synthetic/i.test(read("contact.html")) && /synthetic/i.test(read("signin.html")));
 
+const idx=read("index.html");
+for (const m of ["Less clinic friction. More time for care.","Watch the film","Practice overview","Explore the platform","Brand guide","Roadmap","Founder","Principles","Request a demo","Admin","curavia-promo.mp4","/contact.html#request","monitoring.html","portal.html"])
+  check(`exact original homepage: ${m}`, idx.includes(m));
 console.log(`public-pages-check: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -109,7 +109,7 @@
   .footer { padding: 2rem clamp(1rem, 4vw, 2.5rem) 3rem; color: var(--muted); font-size: 12.5px; }
   .footer-inner { max-width: 1060px; margin: 0 auto; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: center; }
 </style>
-</head>
+<link rel="stylesheet" href="/password-eye.css"></head>
 <body>
 <header class="nav">
   <a class="nav-brand" href="../" aria-label="CURAVIA home">
@@ -165,11 +165,12 @@
           </div>
           <div class="field">
             <label for="li-password">Password</label>
-            <input id="li-password" name="password" type="password" autocomplete="current-password" required>
+            <span class="pw-wrap"><input id="li-password" name="password" type="password" autocomplete="current-password" required><button type="button" class="pw-eye" data-eye-for="li-password" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
           </div>
           <button class="btn" type="submit" style="width:100%;">Sign in to the demo</button>
         </form>
         <p class="small muted" style="margin-top:1rem;">Demo accounts are created by IEC for NDA signers — there is no public signup. If you received an activation email, set your password from the link in it first, then sign in here.</p>
+        <p class="small"><a href="mailto:info@getcuravia.com?subject=CURAVIA%20demo%20password%20reset">Forgot your password?</a> IEC re-issues your activation link — passwords are never emailed.</p>
       </div>
     </div>
   </section>
@@ -183,7 +184,7 @@
         <p class="lede" style="font-size:1rem;">The demo is the <strong>CURAVIA Suite and the patient app as live HTML</strong> — the same layouts, screens, and labels as the application — running a guided showing of one synthetic clinic day: booking &rarr; voice front desk &rarr; intake &rarr; today's schedule &rarr; the visit &rarr; scribe summary &rarr; clinician signature &rarr; billing review &rarr; the summary in the patient's app, with the audit trail behind all of it.</p>
         <p><span class="pill pill-amber">SYNTHETIC DATA ONLY</span> <span class="pill pill-teal">NO DATABASE — SELF-CONTAINED HTML</span></p>
         <div style="display:flex;gap:.8rem;flex-wrap:wrap;margin-top:1.2rem;">
-          <a class="btn" id="enter-demo" href="#" rel="nofollow">Open the CURAVIA demo &rarr;</a>
+          <a class="btn" id="enter-demo" href="/demo/app/" rel="nofollow">Open the CURAVIA demo &rarr;</a>
           <button class="btn btn-ghost" type="button" id="sign-out-1">Sign out</button>
         </div>
         <p class="small muted" id="demo-gate-note" style="margin-top:1rem;" hidden>Your access is confirmed — the demo opens from the button above.</p>
@@ -515,5 +516,5 @@ if (typeof document !== "undefined") {
   refreshNav();
 }
 </script>
-</body>
+<script src="/password-eye.js"></script></body>
 </html>

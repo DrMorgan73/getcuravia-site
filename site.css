@@ -1,0 +1,25 @@
+:root{--ink:#102f33;--soft:#466064;--paper:#f7faf8;--teal:#006b70;--line:#d8e4e0}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--paper);line-height:1.55}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}main.wrap{padding-top:36px;padding-bottom:56px;min-height:60vh}
+.site-header{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.site-header .wrap{display:flex;align-items:center;gap:18px;padding-top:12px;padding-bottom:12px;flex-wrap:wrap}
+.brand{font-weight:800;font-size:1.35rem;color:var(--teal);text-decoration:none;letter-spacing:.04em}
+.brand span{display:block;font-size:.68rem;font-weight:600;color:var(--soft);letter-spacing:.08em;text-transform:uppercase}
+.site-nav{display:flex;gap:16px;flex-wrap:wrap;margin-left:auto;align-items:center}
+.site-nav a{color:var(--ink);text-decoration:none;font-weight:600}.site-nav a:hover{color:var(--teal)}
+.site-nav a.cta{background:var(--teal);color:#fff;padding:8px 14px;border-radius:8px}
+.nav-toggle{display:none;margin-left:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-weight:600}
+h1{font-size:2.2rem;line-height:1.15;margin:.2em 0 .4em}h2{margin:1.4em 0 .5em}
+.eyebrow{text-transform:uppercase;letter-spacing:.12em;font-size:.75rem;font-weight:700;color:var(--teal)}
+.lede{font-size:1.12rem;color:var(--soft);max-width:44em}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}
+.card h3{margin-top:0}.btn{display:inline-block;background:var(--teal);color:#fff;border:0;padding:11px 18px;border-radius:9px;font-weight:700;text-decoration:none;cursor:pointer;font-size:1rem}
+.btn.ghost{background:#fff;color:var(--teal);border:1px solid var(--teal)}
+.actions{display:flex;gap:12px;flex-wrap:wrap}
+.form{display:grid;gap:14px;max-width:520px}.form label{display:grid;gap:6px;font-weight:600}
+.form input,.form select,.form textarea{padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit;width:100%}
+.note,.msg{color:var(--soft);font-weight:400}
+.site-footer{border-top:1px solid var(--line);background:#fff;padding:24px 0;color:var(--soft)}
+a{color:var(--teal)}
+@media(max-width:760px){.nav-toggle{display:block}.site-nav{display:none;width:100%;flex-direction:column;align-items:flex-start}.site-nav.open{display:flex}h1{font-size:1.7rem}}

@@ -95,7 +95,7 @@
   .muted { color: var(--muted); }
   .small { font-size: .88rem; }
 </style>
-</head>
+<link rel="stylesheet" href="/password-eye.css"></head>
 <body>
 <header class="nav">
   <a class="nav-brand" href="../../" aria-label="CURAVIA home">
@@ -120,15 +120,16 @@
           <form id="activate-form" novalidate>
             <div class="field">
               <label for="ac-password">Choose your password</label>
-              <input id="ac-password" name="password" type="password" autocomplete="new-password" required>
+              <span class="pw-wrap"><input id="ac-password" name="password" type="password" autocomplete="new-password" required><button type="button" class="pw-eye" data-eye-for="ac-password" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
               <p class="hint">At least 8 characters. IEC never sends passwords by email — this password is yours alone.</p>
             </div>
             <div class="field">
               <label for="ac-confirm">Confirm password</label>
-              <input id="ac-confirm" name="confirm" type="password" autocomplete="new-password" required>
+              <span class="pw-wrap"><input id="ac-confirm" name="confirm" type="password" autocomplete="new-password" required><button type="button" class="pw-eye" data-eye-for="ac-confirm" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
             </div>
             <button class="btn" type="submit" style="width:100%;">Set password &amp; activate</button>
           </form>
+<p class="small"><a href="mailto:info@getcuravia.com?subject=CURAVIA%20demo%20activation%20link">Forgot your password or lost your activation link?</a> IEC re-issues it.</p>
         </div>
 
         <!-- State: activated -->
@@ -332,5 +333,5 @@ if (typeof document !== "undefined") {
   });
 }
 </script>
-</body>
+<script src="/password-eye.js"></script></body>
 </html>

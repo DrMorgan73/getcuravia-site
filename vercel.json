@@ -68,5 +68,22 @@
       "source": "/program-5c81adc4",
       "destination": "/program-5c81adc4.html"
     }
+  ],
+  "redirects": [
+    {
+      "source": "/dashboard",
+      "destination": "https://curavia-dash-suite.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/ehr",
+      "destination": "https://curavia-dash-suite.vercel.app/",
+      "permanent": false
+    },
+    {
+      "source": "/login",
+      "destination": "https://curavia-dash-suite.vercel.app/",
+      "permanent": false
+    }
   ]
 }

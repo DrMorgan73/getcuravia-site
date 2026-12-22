@@ -78,7 +78,7 @@ check("brand css original identity", /Newsreader/.test(read("site.css")) && /--h
 check("synthetic labeled", /synthetic/i.test(read("contact.html")) && /synthetic/i.test(read("signin.html")));
 
 const idx=read("index.html");
-for (const m of ["Give your front desk its day back.","Watch the film","Practice overview","Explore the platform","Brand guide","Roadmap","Founder","Principles","Request a demo","Admin","curavia-promo.mp4","/contact.html#request","monitoring.html","portal.html"])
+for (const m of ["Your front desk already has enough to do.","Watch the film","Practice overview","Explore the platform","Brand guide","Roadmap","Founder","Principles","Request a demo","Admin","curavia-promo.mp4","/contact.html#request","monitoring.html","portal.html"])
   check(`exact original homepage: ${m}`, idx.includes(m));
 console.log(`public-pages-check: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

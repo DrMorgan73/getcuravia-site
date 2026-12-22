@@ -12,7 +12,7 @@
 <a href="/about.html">About</a><a href="/contact.html">Contact</a>
 <a href="/signin.html">Sign in</a><a class="cta" href="/contact.html#request">Request a demo</a>
 </nav></div></header><main class="wrap"><p class="eyebrow">Contact</p><h1>Talk to CURAVIA</h1>
-<p class="lede">Write to <a href="mailto:info@getcuravia.com">info@getcuravia.com</a> and a person on the team will read it.</p>
+<p class="lede">Email <a href="mailto:info@getcuravia.com">info@getcuravia.com</a> and someone on the team will read it and reply.</p>
 <h2 id="request">Request a demo or pricing</h2>
 <form id="contact-form" class="card form">
 <label>Your name<input name="name" required autocomplete="name"></label>
@@ -20,8 +20,8 @@
 <label>Email<input name="email" type="email" required autocomplete="email"></label>
 <label>I want<select name="topic"><option>Demo</option><option>Pricing after CNDA</option><option>CURA6 standalone (IEC MSO)</option><option>Other</option></select></label>
 <label>Message<textarea name="message" rows="4"></textarea></label>
-<button class="btn" type="submit">Write to CURAVIA by email</button>
-<p class="note">This button opens your own email app with the message addressed to info@getcuravia.com. Nothing is sent until you press Send in your email app. Please do not put patient information in the message. Our demos run on synthetic data.</p>
+<button class="btn" type="submit">Send this by email</button>
+<p class="note">The button opens your own email app, addressed to info@getcuravia.com. Nothing leaves your computer until you press Send there. Please leave patient details out of the message — demos use synthetic data, and so should this.</p>
 </form>
 <script>document.getElementById("contact-form").addEventListener("submit",function(e){e.preventDefault();var f=new FormData(this);var subject="CURAVIA "+f.get("topic")+" — "+f.get("clinic");var body="Name: "+f.get("name")+"\nClinic: "+f.get("clinic")+"\nEmail: "+f.get("email")+"\n\n"+f.get("message");window.location.href="mailto:info@getcuravia.com?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);});</script></main><footer class="site-footer"><div class="wrap">
 <img class="footer-brand" src="/assets/curavia-logo.png" alt="CURAVIA">
